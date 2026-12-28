@@ -12,7 +12,7 @@ const BATCH_FILES = 128
 const BUFFER_BYTES = 2 * MAX_FILE_BYTES
 const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 }
 
-// Keep one transferable buffer per reader and drain batches in file order.
+// Keep one buffer per reader and one for the in-progress write.
 async function* readBatches(root, files) {
   const readers = []
   try {
@@ -27,6 +27,7 @@ async function* readBatches(root, files) {
       readers.push({ worker, batches: on(worker, 'message', { close: ['exit'] }) })
       send(worker, i * BATCH_FILES, (i + 1) * BATCH_FILES, new ArrayBuffer(BUFFER_BYTES))
     }
+    let spare = new ArrayBuffer(BUFFER_BYTES)
     for (let first = 0; first < files.length; first += BATCH_FILES) {
       const { worker, batches } = readers[(first / BATCH_FILES) % count]
       const end = Math.min(first + BATCH_FILES, files.length)
@@ -37,14 +38,16 @@ async function* readBatches(root, files) {
           throw new Error('A tree snapshot reader stopped early.')
         }
         const [{ sizes, used, buffer }] = value
-        yield { first: pos, sizes, bytes: Buffer.from(buffer, 0, used) }
+        const batch = { first: pos, sizes, bytes: Buffer.from(buffer, 0, used) }
         pos += sizes.length
         const next = first + count * BATCH_FILES
         if (pos < end) {
-          send(worker, pos, end, buffer)
+          send(worker, pos, end, spare)
         } else if (next < files.length) {
-          send(worker, next, next + BATCH_FILES, buffer)
+          send(worker, next, next + BATCH_FILES, spare)
         }
+        yield batch
+        spare = buffer
       }
     }
   } finally {
@@ -55,10 +58,10 @@ async function* readBatches(root, files) {
 async function writeContents(directory, root, files) {
   const entries = []
   let offset = 0
-  const contents = fs.openSync(path.join(directory, 'contents'), 'w', 0o600)
+  const contents = await fs.promises.open(path.join(directory, 'contents'), 'w', 0o600)
   try {
     for await (const { first, sizes, bytes } of readBatches(root, files)) {
-      fs.writeFileSync(contents, bytes)
+      await contents.writeFile(bytes)
       sizes.forEach((size, index) => {
         if (size >= 0) {
           entries.push([files[first + index], offset, size])
@@ -67,7 +70,7 @@ async function writeContents(directory, root, files) {
       })
     }
   } finally {
-    fs.closeSync(contents)
+    await contents.close()
   }
   return entries
 }
@@ -100,7 +103,7 @@ export async function createTreeSnapshot(root, files) {
       root,
       files.filter((file) => SNAPSHOT_FILE.test(file))
     )
-    fs.writeFileSync(
+    await fs.promises.writeFile(
       path.join(directory, 'index.json'),
       JSON.stringify({ root: fs.realpathSync(root), entries }),
       { mode: 0o600 }
