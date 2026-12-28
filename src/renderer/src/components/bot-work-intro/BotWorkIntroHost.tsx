@@ -17,11 +17,11 @@ import {
   botWorkCardComputer,
   mergeBotWorkIntros,
   type BotWorkIntro
-} from '../../../../../shared/bots/settings/bot-work-intro'
+} from '#shared/bots/settings/bot-work-intro'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 const BotWorkIntroCard = lazy(() =>
   import('./BotWorkIntroCard').then((module) => ({ default: module.BotWorkIntroCard }))
@@ -51,9 +51,11 @@ export function BotWorkIntroHost({ onboarded }: { onboarded: boolean }): React.J
   const cardHost = useRef<ExecutionHostId>(undefined)
   // Said on one computer, it isn't said again on the person's others.
   useEffect(() => {
-    cardHost.current ??= botWorkCardComputer(intros, (hostId) =>
-      readBots().some((bot) => bot.hostId === hostId && !bot.shareViewer)
-    )
+    if (cardHost.current === undefined) {
+      cardHost.current = botWorkCardComputer(intros, (hostId) =>
+        readBots().some((bot) => bot.hostId === hostId && !bot.shareViewer)
+      )
+    }
     for (const [hostId, intro] of mergeBotWorkIntros(intros).owed) {
       saveIntro(hostId, intro)
     }
