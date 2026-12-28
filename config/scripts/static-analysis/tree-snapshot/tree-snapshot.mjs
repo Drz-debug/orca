@@ -1,9 +1,10 @@
-import { fork } from 'node:child_process'
 import { once } from 'node:events'
 import fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
+import { Worker } from 'node:worker_threads'
+import { readSourceFile } from './tree-snapshot-reader.mjs'
 
 const SNAPSHOT_VARIABLE = 'ORCA_RATCHET_TREE_SNAPSHOT'
 const SNAPSHOT_FILE = /\.(?:[cm]?[jt]sx?|json|css|ya?ml|md)$/
@@ -17,27 +18,23 @@ const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 }
  */
 export async function createTreeSnapshot(root, files) {
   const directory = fs.mkdtempSync(path.join(tmpdir(), 'orca-tree-snapshot-'))
-  let writer
-  const remove = () => {
-    writer?.kill()
-    fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3 })
-  }
+  const remove = () => fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3 })
   const onSignal = (signal) => process.exit(SIGNAL_EXIT_CODES[signal])
   process.once('exit', remove)
   for (const signal of Object.keys(SIGNAL_EXIT_CODES)) {
     process.once(signal, onSignal)
   }
   try {
-    // A blocked filesystem read must not prevent cancellation or cleanup.
-    writer = fork(new URL('./tree-snapshot-writer.mjs', import.meta.url), { windowsHide: true })
-    writer.send({
-      root,
-      directory,
-      files: files.filter((file) => SNAPSHOT_FILE.test(file)),
-      maxFileBytes: MAX_FILE_BYTES
+    // Keep the runner responsive to cancellation while reading the working tree.
+    const writer = new Worker(new URL('./tree-snapshot-writer.mjs', import.meta.url), {
+      workerData: {
+        root,
+        directory,
+        files: files.filter((file) => SNAPSHOT_FILE.test(file)),
+        maxFileBytes: MAX_FILE_BYTES
+      }
     })
     const [code] = await once(writer, 'exit')
-    writer = undefined
     if (code !== 0) {
       throw new Error(`Tree snapshot writer exited with code ${code}`)
     }
@@ -50,14 +47,6 @@ export async function createTreeSnapshot(root, files) {
     remove()
     process.off('exit', remove)
     throw error
-  }
-}
-
-function readFileOrNull(file) {
-  try {
-    return fs.readFileSync(file)
-  } catch {
-    return null
   }
 }
 
@@ -103,7 +92,9 @@ export function openTreeSnapshot(root) {
       try {
         for (const file of files) {
           const location = locations.get(file)
-          const bytes = location ? load(location) : readFileOrNull(path.join(root, file))
+          const bytes = location
+            ? load(location)
+            : readSourceFile(path.join(root, file), (fd) => fs.readFileSync(fd))
           if (bytes && matches(bytes)) {
             sources.set(file, bytes.toString('utf8'))
           }
