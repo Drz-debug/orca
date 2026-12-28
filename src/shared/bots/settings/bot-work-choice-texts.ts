@@ -213,10 +213,6 @@ export function botWorkChoiceTexts(choices: BotWorkChoices): BotWorkChoiceTexts 
   return { codeWork: CODE_WORK[choices.codeWork], questions: QUESTIONS[choices.questions] }
 }
 
-/** The guides whose lines a print of this one starts with; a reference takes its guide's too. */
-export const botNotedGuidesOf = (guide: string, reference?: string): string[] =>
-  reference === undefined ? [guide] : [guide, `${guide}/${reference}`]
-
 /** Every guide some answer adds a line to. */
 export const BOT_NOTED_GUIDES: ReadonlySet<string> = new Set(
   [...Object.values(CODE_WORK), ...Object.values(QUESTIONS)].flatMap(({ guideNotes }) =>
