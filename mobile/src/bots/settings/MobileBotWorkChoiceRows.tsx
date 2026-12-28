@@ -1,6 +1,6 @@
 // How the bot works, in the desktop's words: it follows its computer's default until switched here.
-import { useEffect, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { Pressable, Text, View, type ViewInstance } from 'react-native'
 import type { BotWorkTopic } from '../../../../src/shared/bots/settings/bot-work-intro'
 import type { BotWorkChoicesEdit } from '../../../../src/shared/bots/settings/bot-work-choices'
 import {
@@ -9,7 +9,8 @@ import {
 } from '../../../../src/shared/bots/settings/bot-work-switches'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { ListRow } from '../../components/list/ListGroup'
-import { type } from '../../theme/mobile-theme'
+import { SheetPageScrollContext } from '../../components/nav-bar/sheet-page-scroll'
+import { spacing, type } from '../../theme/mobile-theme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { SheetBot } from '../core/bot-sheet-operations'
@@ -29,6 +30,24 @@ export function useBotWorkChoiceRows(
     const timer = setTimeout(() => setLit(undefined), 3_000)
     return () => clearTimeout(timer)
   }, [])
+  const scroll = useContext(SheetPageScrollContext)
+  const linkRow = useRef<ViewInstance>(null)
+  const shown = useRef(false)
+  // A link opens the list at its top, so the first layout tells how far down its row is.
+  const showLinkRow = () => {
+    if (shown.current) {
+      return
+    }
+    shown.current = true
+    linkRow.current?.measureInWindow((_x, y, _width, height) => {
+      scroll?.current?.measureInWindow((_left, top, _across, view) => {
+        const below = y + height - (top + view)
+        if (below > 0) {
+          scroll.current?.scrollTo({ y: below + spacing.lg, animated: false })
+        }
+      })
+    })
+  }
   const choices = listedBotWorkChoices(bot)
   if (!choices) {
     return []
@@ -42,7 +61,12 @@ export function useBotWorkChoiceRows(
   return BOT_WORK_SWITCHES.map(({ key, isOn, edit }) => {
     const own = bot[key] !== undefined
     return (
-      <View key={key} style={lit === key && { backgroundColor: colors.translucentFill }}>
+      <View
+        key={key}
+        ref={link === key ? linkRow : undefined}
+        onLayout={link === key ? showLinkRow : undefined}
+        style={lit === key && { backgroundColor: colors.translucentFill }}
+      >
         <ListRow
           title={titles[key]}
           value={own ? undefined : t('bots.settings.default', 'Default')}

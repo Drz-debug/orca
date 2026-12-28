@@ -12,6 +12,8 @@ import {
   type BotSettingsPage,
   type BotSettingsPlace as BotSettingsViewPlace,
   botSettingsKey,
+  leaveBotSettingsPanelThen,
+  readBotSettingsPlace,
   setBotSettingsPlace
 } from '@/lib/bots/settings/bot-settings-place'
 
@@ -51,9 +53,16 @@ export function openBotSettingsPage(botKey: string, place?: BotSettingsPlace): v
 
 /** Settings › Bots at the rows on how a computer's bots work: both, or the one `topic` names. */
 export function openBotWorkSettings(hostId: ExecutionHostId, topic?: BotWorkTopic): void {
-  const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
-  openSettingsTarget({ pane: 'bots', repoId: null, sectionId: botWorkChoicesRowId(hostId, topic) })
-  openSettingsPage()
+  // Settings covers the panel, which drops its open page.
+  void leaveBotSettingsPanelThen(() => {
+    const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
+    openSettingsTarget({
+      pane: 'bots',
+      repoId: null,
+      sectionId: botWorkChoicesRowId(hostId, topic)
+    })
+    openSettingsPage()
+  })
 }
 
 /** The bot's page with its panel's Activity tab showing its settings; false when its page can't open. */
@@ -61,7 +70,14 @@ function openBotSettingsPanel(bot: Bot, place: BotSettingsPlace | undefined): bo
   if (!openBotHome(bot)) {
     return false
   }
-  setBotSettingsPlace('panel', viewPlace(botSettingsKey(bot), place))
+  const next = viewPlace(botSettingsKey(bot), place)
+  const show = (): void => setBotSettingsPlace('panel', next)
+  const shown = readBotSettingsPlace('panel')
+  if (shown?.botKey === next.botKey && shown.page !== next.page) {
+    void leaveBotSettingsPanelThen(show)
+  } else {
+    show()
+  }
   const { setRightSidebarTab, setRightSidebarOpen } = useAppStore.getState()
   setRightSidebarTab('bot-activity')
   setRightSidebarOpen(true)

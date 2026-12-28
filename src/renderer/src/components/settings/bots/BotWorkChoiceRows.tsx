@@ -1,5 +1,5 @@
 // How bots work, as switches: the default for a whole computer, and one bot's own answers.
-import { useContext } from 'react'
+import { useContext, useEffect, useRef } from 'react'
 import { MessageCircleQuestion, Network } from 'lucide-react'
 import { PermissionDefaultBadge } from '@/components/agent/launch-settings/AgentPermissionChoiceItems'
 import { botDefaultPermissionBadgeLabel } from '@/components/bots/settings-view/bot-default-permission-copy'
@@ -9,7 +9,7 @@ import {
 } from '@/components/bots/settings-view/BotSettingsRows'
 import { Switch } from '@/components/ui/switch'
 import { type Translate, useTranslate } from '@/i18n/use-translate'
-import { useLitBotWorkTopic } from '@/lib/bots/settings/bot-settings-place'
+import { useLitBotWorkPlace } from '@/lib/bots/settings/bot-settings-place'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   BOT_WORK_CHOICE_NAMES,
@@ -92,7 +92,13 @@ export function BotWorkChoiceRows({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const controlsOff = useContext(SettingsControlsOffContext)
-  const lit = useLitBotWorkTopic(bot)
+  const lit = useLitBotWorkPlace(bot)
+  const litRow = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (lit) {
+      litRow.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [lit])
   const choices = listedBotWorkChoices(bot)
   if (!choices) {
     return null
@@ -106,7 +112,8 @@ export function BotWorkChoiceRows({
         return (
           <SettingsInsetRow
             key={key}
-            className={lit === key ? 'settings-target-highlight' : undefined}
+            ref={lit?.lit === key ? litRow : undefined}
+            className={lit?.lit === key ? 'settings-target-highlight' : undefined}
             icon={<Icon />}
             title={title}
             wrapDetail

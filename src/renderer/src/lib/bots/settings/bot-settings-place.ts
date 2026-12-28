@@ -1,5 +1,5 @@
 // Where a bot's settings view stands in each of its two hosts: the bot's right panel and Settings › Bots.
-import { useEffect, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { translate } from '@/i18n/i18n'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { BotWorkTopic } from '#shared/bots/settings/bot-work-intro'
@@ -50,6 +50,13 @@ const listeners = createListenerSet()
 export function setBotSettingsPlace(host: BotSettingsHost, place: BotSettingsPlace | null): void {
   places = { ...places, [host]: place }
   listeners.notify()
+  if (place?.lit) {
+    setTimeout(() => {
+      if (places[host] === place) {
+        setBotSettingsPlace(host, { ...place, lit: undefined })
+      }
+    }, LIT_MS)
+  }
 }
 
 export function readBotSettingsPlace(host: BotSettingsHost): BotSettingsPlace | null {
@@ -62,25 +69,30 @@ export function useBotSettingsPlace(host: BotSettingsHost, bot: BotRef): BotSett
   return place?.botKey === botSettingsKey(bot) ? place : null
 }
 
-/** The row lit in either host, and what puts it out again. */
-export function useLitBotWorkTopic(bot: BotRef): BotWorkTopic | undefined {
+/** The place whose row is lit now, in either host; a new link makes a new one. */
+export function useLitBotWorkPlace(bot: BotRef): BotSettingsPlace | null {
   const panel = useBotSettingsPlace('panel', bot)
   const page = useBotSettingsPlace('page', bot)
-  const lit = panel?.lit ?? page?.lit
-  useEffect(() => {
-    if (!lit) {
-      return
+  return panel?.lit ? panel : page?.lit ? page : null
+}
+
+let askPanel: (() => Promise<boolean>) | null = null
+
+/** The shown panel's question before its open page is left. */
+export function registerBotSettingsPanelLeave(ask: () => Promise<boolean>): () => void {
+  askPanel = ask
+  return () => {
+    if (askPanel === ask) {
+      askPanel = null
     }
-    const timer = setTimeout(() => {
-      places = {
-        panel: places.panel && { ...places.panel, lit: undefined },
-        page: places.page && { ...places.page, lit: undefined }
-      }
-      listeners.notify()
-    }, LIT_MS)
-    return () => clearTimeout(timer)
-  }, [lit])
-  return lit
+  }
+}
+
+/** Runs `leave` once the panel's open page may go, such as Soul with an edit it would lose. */
+export async function leaveBotSettingsPanelThen(leave: () => void): Promise<void> {
+  if (!askPanel || (await askPanel())) {
+    leave()
+  }
 }
 
 export function botSettingsPageTitle(page: BotSettingsPage): string {

@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import {
@@ -6,7 +6,7 @@ import {
   SIDEBAR_SECTIONS_INTRO_BLOCKERS,
   sidebarSectionsIntroDue
 } from '@/components/sidebar/sections-intro/sidebar-sections-intro-due'
-import { useBotsEnabled, useBotWorkIntros } from '@/lib/bot-catalog'
+import { readBots, useBotsEnabled, useBotWorkIntros } from '@/lib/bot-catalog'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { openBotWorkSettings } from '@/lib/bots/settings/bot-settings-open'
 import { useNotificationCardStackOccupied } from '@/lib/notifications/notification-card-layout-vars'
@@ -14,6 +14,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   BOT_WORK_TOPICS,
+  botWorkCardComputer,
   mergeBotWorkIntros,
   type BotWorkIntro
 } from '../../../../../shared/bots/settings/bot-work-intro'
@@ -46,8 +47,13 @@ export function BotWorkIntroHost({ onboarded }: { onboarded: boolean }): React.J
       state.activeView === 'settings'
   )
   const botsEnabled = useBotsEnabled()
+  // Kept from before the others take the card over, so it stays the computer that had it.
+  const cardHost = useRef<ExecutionHostId>(undefined)
   // Said on one computer, it isn't said again on the person's others.
   useEffect(() => {
+    cardHost.current ??= botWorkCardComputer(intros, (hostId) =>
+      readBots().some((bot) => bot.hostId === hostId && !bot.shareViewer)
+    )
     for (const [hostId, intro] of mergeBotWorkIntros(intros).owed) {
       saveIntro(hostId, intro)
     }
@@ -68,12 +74,7 @@ export function BotWorkIntroHost({ onboarded }: { onboarded: boolean }): React.J
         onKeep={close}
         onOpenSettings={() => {
           close()
-          const used = [...intros].find(([, intro]) => intro === 'card')
-          openBotWorkSettings(
-            intros.get(LOCAL_EXECUTION_HOST_ID) === 'card' || !used
-              ? LOCAL_EXECUTION_HOST_ID
-              : used[0]
-          )
+          openBotWorkSettings(cardHost.current ?? LOCAL_EXECUTION_HOST_ID)
         }}
       />
     </Suspense>

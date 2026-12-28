@@ -35,6 +35,13 @@ export function mergeBotWorkIntros<K>(hosts: ReadonlyMap<K, BotWorkIntro>): {
   return { card, owed }
 }
 
+/** The computer whose settings the card opens: the first with a card and bots of its own, as one that
+ *  only waits with the others (`owed`) may have none. */
+export const botWorkCardComputer = <K>(
+  hosts: ReadonlyMap<K, BotWorkIntro>,
+  hasBots: (host: K) => boolean
+): K | undefined => [...hosts].find(([host, state]) => state === 'card' && hasBots(host))?.[0]
+
 const LINKS: Readonly<Record<BotWorkTopic, string>> = {
   codeWork: 'bot-settings:code-work',
   questions: 'bot-settings:questions'
