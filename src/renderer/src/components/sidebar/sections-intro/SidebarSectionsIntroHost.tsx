@@ -12,6 +12,7 @@ import {
   sidebarSectionsIntroDue
 } from './sidebar-sections-intro-due'
 import { openSidebarSectionsSettings, useSidebarSectionControls } from '../sidebar-section-controls'
+import { isSidebarSectionOffered } from '../sidebar-section-visibility'
 
 const SidebarSectionsIntroCard = lazy(() =>
   import('./SidebarSectionsIntroCard').then((module) => ({
@@ -61,7 +62,7 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
   const preview = sidebarPreviewActive(settings?.sidebarSectionsIntro)
   const [saving, setSaving] = useState(false)
   const blocked = useAppStoreFields(
-    [...SIDEBAR_SECTIONS_INTRO_BLOCKERS, 'activeView'],
+    SIDEBAR_SECTIONS_INTRO_BLOCKERS,
     (s) => s.activeView !== 'terminal' || sidebarSectionsIntroBlocked(s)
   )
   function save(patch: IntroPatch, done?: () => void): void {
@@ -73,23 +74,30 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
   const controls = useSidebarSectionControls(settings, (patch) => {
     save({ ...patch, sidebarSectionsIntro: 'preview' })
   })
+  const unifiedView =
+    settings?.experimentalUnifiedSidebar === true ? (settings.unifiedSidebarView ?? {}) : null
   if (blocked || !sidebarSectionsIntroDue(settings)) {
     return null
   }
 
+  const threadsOffered = isSidebarSectionOffered(settings, 'threads')
   const { projects, bots, threads } = controls
   const rows = [
     { id: 'projects', ...projects },
     // A description means Bots are turned off, so there is nothing to choose.
     ...(bots.description ? [] : [{ id: 'bots', ...bots }]),
-    { id: 'threads', ...threads }
+    ...(threadsOffered ? [{ id: 'threads', ...threads }] : [])
   ]
+  if (!preview && rows.length < 2) {
+    return null
+  }
 
   return (
     <Suspense fallback={null}>
       <SidebarSectionsIntroCard
         stage={preview ? 'preview' : 'intro'}
         rows={rows}
+        threadsOffered={threadsOffered}
         saving={saving}
         onDismiss={() => save({ sidebarSectionsIntro: 'dismissed' }, showLaterToast)}
         onPreview={() => {
@@ -100,7 +108,13 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
         }}
         onGoBack={() =>
           save(
-            { sidebarSectionsIntro: bots.description ? 'restore-without-bots' : 'restore' },
+            {
+              sidebarSectionsIntro: bots.description ? 'restore-without-bots' : 'restore',
+              // The undo record holds today's choices only.
+              ...(unifiedView && {
+                unifiedSidebarView: { ...unifiedView, showProjectsSection: undefined }
+              })
+            },
             showLaterToast
           )
         }

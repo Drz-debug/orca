@@ -40,7 +40,7 @@ export function BotWorkIntroHost({ onboarded }: { onboarded: boolean }): React.J
   const [closed, setClosed] = useState(false)
   const stackOccupied = useNotificationCardStackOccupied()
   const blocked = useAppStoreFields(
-    [...SIDEBAR_SECTIONS_INTRO_BLOCKERS, 'settings', 'activeView'],
+    [...SIDEBAR_SECTIONS_INTRO_BLOCKERS, 'settings'],
     (state) =>
       sidebarSectionsIntroBlocked(state) ||
       sidebarSectionsIntroDue(state.settings) ||

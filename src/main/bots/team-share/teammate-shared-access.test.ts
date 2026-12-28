@@ -257,7 +257,7 @@ describe('teammate share removal', () => {
     const leftOverSsh = toAppSshPtyId('ssh-host', mintServePtySessionId(K, randomUUID()))
     const controller = r.runtime.parts.ptyHost.ptyController!
     const killed: string[] = []
-    r.runtime.setPtyController({
+    r.runtime.parts.ptyHost.setPtyController({
       ...controller,
       listProcesses: async () => [
         { id: leftOver, cwd: '', title: '' },
@@ -290,7 +290,7 @@ describe('teammate share removal', () => {
     await r.runtime.bots.update(TEAMMATE.botId, () => ({ shares: [] }))
     const controller = r.runtime.parts.ptyHost.ptyController!
     const killed: string[] = []
-    r.runtime.setPtyController({
+    r.runtime.parts.ptyHost.setPtyController({
       ...controller,
       // The owner shares the agent with them again while the hosts' inventory is in flight.
       listProcesses: async () => {
