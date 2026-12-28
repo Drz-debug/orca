@@ -2,7 +2,7 @@ import path from 'node:path'
 import { parentPort, workerData } from 'node:worker_threads'
 import { MAX_FILE_BYTES, readSourceFile } from './tree-snapshot-source.mjs'
 
-parentPort.on('message', ({ files, buffer }) => {
+parentPort.on('message', ({ first, end, files, buffer }) => {
   const bytes = Buffer.from(buffer)
   const sizes = []
   let used = 0
@@ -15,5 +15,5 @@ parentPort.on('message', ({ files, buffer }) => {
     sizes.push(source?.length ?? -1)
     used += source?.length ?? 0
   }
-  parentPort.postMessage({ sizes, used, buffer }, [buffer])
+  parentPort.postMessage({ first, end, sizes, used, buffer }, [buffer])
 })

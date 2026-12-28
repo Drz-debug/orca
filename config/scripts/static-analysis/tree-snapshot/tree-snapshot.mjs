@@ -1,4 +1,4 @@
-import { on } from 'node:events'
+import { EventEmitter, on } from 'node:events'
 import fs from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import path from 'node:path'
@@ -12,46 +12,66 @@ const BATCH_FILES = 128
 const BUFFER_BYTES = 2 * MAX_FILE_BYTES
 const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 }
 
-// Keep one buffer per reader and one for the in-progress write.
+// One buffer per reader, plus a spare so the first reader to finish can start the next batch.
 async function* readBatches(root, files) {
   const readers = []
+  const channel = new EventEmitter()
+  const batches = on(channel, 'batch')
   try {
     const count = Math.min(12, availableParallelism(), Math.ceil(files.length / BATCH_FILES))
     const send = (worker, first, end, buffer) => {
-      worker.postMessage({ files: files.slice(first, end), buffer }, [buffer])
+      worker.postMessage({ first, end, files: files.slice(first, end), buffer }, [buffer])
+    }
+    let next = 0
+    const start = (worker, buffer) => {
+      const end = Math.min(next + BATCH_FILES, files.length)
+      send(worker, next, end, buffer)
+      next = end
     }
     for (let i = 0; i < count; i++) {
       const worker = new Worker(new URL('./tree-snapshot-reader.mjs', import.meta.url), {
         workerData: { root }
       })
-      readers.push({ worker, batches: on(worker, 'message', { close: ['exit'] }) })
-      send(worker, i * BATCH_FILES, (i + 1) * BATCH_FILES, new ArrayBuffer(BUFFER_BYTES))
+      readers.push(worker)
+      worker.on('message', (batch) => channel.emit('batch', worker, batch))
+      worker.once('error', (error) => channel.emit('batch', worker, null, error))
+      worker.once('exit', () => channel.emit('batch', worker, null))
+      start(worker, new ArrayBuffer(BUFFER_BYTES))
     }
+    const ready = new Map()
     let spare = new ArrayBuffer(BUFFER_BYTES)
-    for (let first = 0; first < files.length; first += BATCH_FILES) {
-      const { worker, batches } = readers[(first / BATCH_FILES) % count]
-      const end = Math.min(first + BATCH_FILES, files.length)
-      let pos = first
-      while (pos < end) {
-        const { done, value } = await batches.next()
-        if (done) {
-          throw new Error('A tree snapshot reader stopped early.')
-        }
-        const [{ sizes, used, buffer }] = value
-        const batch = { first: pos, sizes, bytes: Buffer.from(buffer, 0, used) }
-        pos += sizes.length
-        const next = first + count * BATCH_FILES
-        if (pos < end) {
-          send(worker, pos, end, spare)
+    let first = 0
+    while (first < files.length) {
+      const [worker, result, error] = (await batches.next()).value
+      if (!result) {
+        throw error ?? new Error('A tree snapshot reader stopped early.')
+      }
+      const complete = result.first + result.sizes.length === result.end
+      const ahead = complete && spare !== null && next < files.length
+      if (ahead) {
+        start(worker, spare)
+        spare = null
+      }
+      ready.set(result.first, { worker, result, ahead })
+      // Contents must be contiguous in tracked order even when readers finish out of order.
+      while (ready.has(first)) {
+        const item = ready.get(first)
+        ready.delete(first)
+        const { sizes, used, buffer, end } = item.result
+        yield { first, sizes, bytes: Buffer.from(buffer, 0, used) }
+        first += sizes.length
+        if (item.ahead) {
+          spare = buffer
+        } else if (first < end) {
+          send(item.worker, first, end, buffer)
         } else if (next < files.length) {
-          send(worker, next, next + BATCH_FILES, spare)
+          start(item.worker, buffer)
         }
-        yield batch
-        spare = buffer
       }
     }
   } finally {
-    await Promise.all(readers.map(({ worker }) => worker.terminate()))
+    await batches.return()
+    await Promise.all(readers.map((worker) => worker.terminate()))
   }
 }
 
