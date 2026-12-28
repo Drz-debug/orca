@@ -68,15 +68,16 @@ export function useLitBotWorkTopic(bot: BotRef): BotWorkTopic | undefined {
   const page = useBotSettingsPlace('page', bot)
   const lit = panel?.lit ?? page?.lit
   useEffect(() => {
-    const timer = lit
-      ? setTimeout(() => {
-          places = {
-            panel: places.panel && { ...places.panel, lit: undefined },
-            page: places.page && { ...places.page, lit: undefined }
-          }
-          listeners.notify()
-        }, LIT_MS)
-      : undefined
+    if (!lit) {
+      return
+    }
+    const timer = setTimeout(() => {
+      places = {
+        panel: places.panel && { ...places.panel, lit: undefined },
+        page: places.page && { ...places.page, lit: undefined }
+      }
+      listeners.notify()
+    }, LIT_MS)
     return () => clearTimeout(timer)
   }, [lit])
   return lit
