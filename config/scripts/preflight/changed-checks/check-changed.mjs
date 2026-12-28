@@ -11,11 +11,7 @@ import {
   readPassHash,
   writePassHash
 } from './check-changed-pass-cache.mjs'
-import {
-  importerPattern,
-  isUnitTestFile,
-  selectImportingTests
-} from './check-changed-direct-tests.mjs'
+import { isUnitTestFile, selectDirectTests } from './check-changed-direct-tests.mjs'
 import { cmdEscapedLength, runMobileTests } from './check-changed-mobile-tests.mjs'
 import { planChangedChecks } from './check-changed-selection.mjs'
 import {
@@ -156,56 +152,6 @@ export function chunkMobileTestFiles(files, platform = process.platform) {
         cmdEscapedLength(`./${file}`)
       )
     : chunkForCommandLine(files)
-}
-
-// Changed tests plus tests that import a changed module; transitive fan-out stays with CI.
-function selectDirectTests(root, related, mobileOnly) {
-  const direct = new Set(related.filter(isUnitTestFile))
-  const sources = related.filter((file) => !isUnitTestFile(file))
-  if (sources.length === 0) {
-    return { files: [...direct], error: null }
-  }
-  const grep = spawnSync(
-    'git',
-    [
-      'grep',
-      '--no-color',
-      '-l',
-      '-z',
-      '-E',
-      '-e',
-      importerPattern(sources),
-      '--',
-      ...(mobileOnly
-        ? [':(glob)mobile/**/*.test.*']
-        : [
-            '*.test.ts',
-            '*.test.tsx',
-            '*.test.mts',
-            '*.test.cts',
-            '*.test.js',
-            '*.test.mjs',
-            '*.test.cjs',
-            '*.test.jsx'
-          ])
-    ],
-    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
-  )
-  // Why: status 1 means no match; anything else is a grep failure, so fall back to the import graph.
-  if (grep.status !== 0 && grep.status !== 1) {
-    return {
-      files: null,
-      error: (grep.stderr || grep.error?.message || `git grep exited ${grep.status}`).trim()
-    }
-  }
-  const candidates = (grep.stdout ?? '')
-    .split('\0')
-    .filter((file) => isUnitTestFile(file))
-    .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
-  for (const file of selectImportingTests(sources, candidates)) {
-    direct.add(file)
-  }
-  return { files: [...direct], error: null }
 }
 
 // Why before importing @orca/process-host: its dist is what this builds, and a cache hit skips both.
@@ -505,39 +451,25 @@ async function runPool(tasks, concurrency, run) {
   return results
 }
 
-export async function main(root, argv) {
-  const startedAt = performance.now()
-  const options = parseArgs(argv)
-  const { ref, mergeBase } = resolveMergeBase(root, options.base)
-  const changed = collectChangedFiles(root, mergeBase)
-  if (changed.length === 0) {
+function pendingChanges(root, { options, ref, mergeBase }) {
+  const files = collectChangedFiles(root, mergeBase)
+  if (files.length === 0) {
     console.log(`check:changed: no changes against ${ref}.`)
-    return 0
+    return null
   }
   const previous = !options.force && !options.related && readPassHash(root)
-  if (previous && previous === computePassHash(root, mergeBase, changed)) {
+  // A large file list triggers whole-tree formatting. Hash possible immediate runs before planning.
+  const metadataOnly = fitsCommandLine(files) && !files.some((file) => LINTABLE.test(file))
+  const hash = previous || metadataOnly ? computePassHash(root, mergeBase, files) : null
+  if (previous && previous === hash) {
     console.log('Nothing changed since last passing run.')
-    return 0
+    return null
   }
-
-  const turn = await acquireGateTurn()
-  try {
-    return await runChecks(root, { options, ref, mergeBase, startedAt })
-  } finally {
-    turn?.release()
-  }
+  return { files, hash, metadataOnly }
 }
 
-async function runChecks(root, { options, ref, mergeBase, startedAt }) {
-  // Read after the wait: the tree may have changed in the queue.
-  const files = collectChangedFiles(root, mergeBase)
-  const hash = computePassHash(root, mergeBase, files)
-  // Another run in this worktree may have passed while we waited.
-  if (!options.force && !options.related && readPassHash(root) === hash) {
-    console.log('Nothing changed since last passing run.')
-    return 0
-  }
-  const plan = planChangedChecks(files, {
+function planChecks(root, mergeBase, files) {
+  return planChangedChecks(files, {
     scriptsDir: path.join(root, 'config', 'scripts'),
     listDirectory: (directory) => {
       try {
@@ -554,6 +486,56 @@ async function runChecks(root, { options, ref, mergeBase, startedAt }) {
       gitShow(root, `${mergeBase}:${file}`)
     ]
   })
+}
+
+// File formatting and the two diff checks need no build slot.
+async function metadataPlan(root, { options, mergeBase }, files) {
+  const plan = planChecks(root, mergeBase, files)
+  const { checks, typecheckProjects, unitTests } = plan
+  if (checks.length || typecheckProjects.length || unitTests.colocated.length) {
+    return null
+  }
+  if (!unitTests.related.length) {
+    return plan
+  }
+  // A workflow or JSON file may have direct importers. Discovery errors need the normal fallback.
+  if (options.related || selectDirectTests(root, unitTests.related, false).files?.length !== 0) {
+    return null
+  }
+  const { workspacePackagesCurrent } =
+    await import('../../workspace-package-build/build-workspace-packages.mjs')
+  if (!workspacePackagesCurrent(root)) {
+    return null
+  }
+  return { ...plan, unitTests: { related: [], colocated: [] } }
+}
+
+export async function main(root, argv) {
+  const startedAt = performance.now()
+  const options = parseArgs(argv)
+  const context = { options, startedAt, ...resolveMergeBase(root, options.base) }
+  const initial = pendingChanges(root, context)
+  if (!initial) {
+    return 0
+  }
+  const plan = initial.metadataOnly ? await metadataPlan(root, context, initial.files) : null
+  if (plan) {
+    return runChecks(root, context, initial, plan)
+  }
+  const turn = await acquireGateTurn()
+  try {
+    // Edits, reverts or a passing run in this checkout can all arrive during the wait.
+    const current = turn ? pendingChanges(root, context) : initial
+    return current ? await runChecks(root, context, current) : 0
+  } finally {
+    turn?.release()
+  }
+}
+
+async function runChecks(root, { options, ref, mergeBase, startedAt }, change, preparedPlan) {
+  const { files } = change
+  const hash = change.hash ?? computePassHash(root, mergeBase, files)
+  const plan = preparedPlan ?? planChecks(root, mergeBase, files)
   const env = {
     ...process.env,
     ORCA_BACKGROUND_LAUNCH: '1',

@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 
@@ -46,4 +48,54 @@ export function selectImportingTests(changed, candidates) {
 
 export function isUnitTestFile(file) {
   return UNIT_TEST_FILE.test(file)
+}
+
+// Changed tests plus tests that import a changed module; transitive fan-out stays with CI.
+export function selectDirectTests(root, related, mobileOnly) {
+  const direct = new Set(related.filter(isUnitTestFile))
+  const sources = related.filter((file) => !isUnitTestFile(file))
+  if (sources.length === 0) {
+    return { files: [...direct], error: null }
+  }
+  const grep = spawnSync(
+    'git',
+    [
+      'grep',
+      '--no-color',
+      '-l',
+      '-z',
+      '-E',
+      '-e',
+      importerPattern(sources),
+      '--',
+      ...(mobileOnly
+        ? [':(glob)mobile/**/*.test.*']
+        : [
+            '*.test.ts',
+            '*.test.tsx',
+            '*.test.mts',
+            '*.test.cts',
+            '*.test.js',
+            '*.test.mjs',
+            '*.test.cjs',
+            '*.test.jsx'
+          ])
+    ],
+    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  )
+  // Why: status 1 means no match; anything else is a grep failure, so fall back to the import graph.
+  if (grep.status !== 0 && grep.status !== 1) {
+    return {
+      files: null,
+      error: (grep.stderr || grep.error?.message || `git grep exited ${grep.status}`).trim()
+    }
+  }
+  const candidates = (grep.stdout ?? '')
+    .split('\0')
+    .filter((file) => isUnitTestFile(file))
+    .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
+  for (const file of selectImportingTests(sources, candidates)) {
+    direct.add(file)
+  }
+  return { files: [...direct], error: null }
 }
