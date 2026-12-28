@@ -15,12 +15,15 @@ import {
   setBotSettingsPlace
 } from '@/lib/bots/settings/bot-settings-place'
 
-/** A subpage of the bot's settings, or Memory on its History; absent opens the root. */
-export type BotSettingsPlace = BotSettingsPage | 'memory-history'
+/** A subpage of the bot's settings, Memory on its History, or a row to light on the root; absent opens the root. */
+export type BotSettingsPlace = BotSettingsPage | 'memory-history' | BotWorkTopic
 
 function viewPlace(botKey: string, place: BotSettingsPlace | undefined): BotSettingsViewPlace {
   if (place === 'memory-history') {
     return { botKey, page: 'memory', memoryTab: 'history' }
+  }
+  if (place === 'codeWork' || place === 'questions') {
+    return { botKey, page: null, lit: place }
   }
   return { botKey, page: place ?? null }
 }

@@ -303,9 +303,17 @@ export function readBotHostConnectorStatus(
 }
 
 let workIntros: ReadonlyMap<ExecutionHostId, BotWorkIntro> = new Map()
+let workIntrosRead = false
 
-/** What each computer says its owner was told of the work settings; the same map until one changes. */
+/** What each computer says its owner was told of the work settings; the same map until one changes,
+ *  and empty until every connected one was read once. */
 export function readBotWorkIntros(): ReadonlyMap<ExecutionHostId, BotWorkIntro> {
+  workIntrosRead ||=
+    listingHydrated &&
+    liveHostIds.every((id) => /^(?:read|failed)$/.test(entryOf(id)?.listed ?? ''))
+  if (!workIntrosRead) {
+    return workIntros
+  }
   const next = new Map<ExecutionHostId, BotWorkIntro>()
   for (const id of liveHostIds) {
     const intro = entryOf(id)?.workIntro

@@ -1,5 +1,7 @@
 // How the bot works, in the desktop's words: it follows its computer's default until switched here.
+import { useEffect, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import type { BotWorkTopic } from '../../../../src/shared/bots/settings/bot-work-intro'
 import type { BotWorkChoicesEdit } from '../../../../src/shared/bots/settings/bot-work-choices'
 import {
   BOT_WORK_SWITCHES,
@@ -16,10 +18,17 @@ import type { SheetBot } from '../core/bot-sheet-operations'
 export function useBotWorkChoiceRows(
   bot: SheetBot,
   locked: boolean,
-  save: (updates: BotWorkChoicesEdit) => void
+  save: (updates: BotWorkChoicesEdit) => void,
+  /** The row a link named, lit for a moment. */
+  link?: BotWorkTopic
 ) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
+  const [lit, setLit] = useState(link)
+  useEffect(() => {
+    const timer = setTimeout(() => setLit(undefined), 3_000)
+    return () => clearTimeout(timer)
+  }, [])
   const choices = listedBotWorkChoices(bot)
   if (!choices) {
     return []
@@ -33,46 +42,47 @@ export function useBotWorkChoiceRows(
   return BOT_WORK_SWITCHES.map(({ key, isOn, edit }) => {
     const own = bot[key] !== undefined
     return (
-      <ListRow
-        key={key}
-        title={titles[key]}
-        value={own ? undefined : t('bots.settings.default', 'Default')}
-        wrapTitle
-        detail={
-          // Its own control on a line that wraps, so a long name or large text never hides it.
-          own ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-              <Text style={[type.rowSubtitle, { color: colors.textSecondary }]}>
-                {`${onlyFor} · `}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${titles[key]}: ${reset}`}
-                disabled={locked}
-                hitSlop={8}
-                onPress={() => save(edit(null))}
-              >
-                <Text
-                  style={[
-                    type.rowSubtitle,
-                    { color: colors.textPrimary, textDecorationLine: 'underline' }
-                  ]}
-                >
-                  {reset}
+      <View key={key} style={lit === key && { backgroundColor: colors.translucentFill }}>
+        <ListRow
+          title={titles[key]}
+          value={own ? undefined : t('bots.settings.default', 'Default')}
+          wrapTitle
+          detail={
+            // Its own control on a line that wraps, so a long name or large text never hides it.
+            own ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                <Text style={[type.rowSubtitle, { color: colors.textSecondary }]}>
+                  {`${onlyFor} · `}
                 </Text>
-              </Pressable>
-            </View>
-          ) : undefined
-        }
-        accessory={
-          <MobileSwitch
-            value={isOn(choices)}
-            onValueChange={(on) => save(edit(on))}
-            disabled={locked}
-            accessibilityLabel={titles[key]}
-          />
-        }
-      />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${titles[key]}: ${reset}`}
+                  disabled={locked}
+                  hitSlop={8}
+                  onPress={() => save(edit(null))}
+                >
+                  <Text
+                    style={[
+                      type.rowSubtitle,
+                      { color: colors.textPrimary, textDecorationLine: 'underline' }
+                    ]}
+                  >
+                    {reset}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : undefined
+          }
+          accessory={
+            <MobileSwitch
+              value={isOn(choices)}
+              onValueChange={(on) => save(edit(on))}
+              disabled={locked}
+              accessibilityLabel={titles[key]}
+            />
+          }
+        />
+      </View>
     )
   })
 }

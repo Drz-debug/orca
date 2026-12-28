@@ -15,12 +15,7 @@ export async function prepareCodeWorkTip({
 }: TipContext): Promise<(receipt: unknown) => unknown> {
   const sessionId = sessionCallerOf(orchestrationCaller)?.sessionId
   const writer = sessionId ? ownChat(runtime, sessionId) : null
-  const intro = writer
-    ? await prepareBotWorkIntroTip(runtime, writer, 'codeWork').catch((error: unknown) => {
-        console.warn('[bots] the code work tip failed', error)
-        return null
-      })
-    : null
+  const intro = writer ? await prepareBotWorkIntroTip(runtime, writer, 'codeWork') : null
   return (receipt) => (intro ? withCodeWorkTipNext(receipt, intro.tip, intro.take) : receipt)
 }
 

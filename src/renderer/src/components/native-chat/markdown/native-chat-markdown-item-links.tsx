@@ -114,7 +114,7 @@ function WordsLink({
 /** Plain words outside the owner's own bot's chat, where these settings aren't the reader's. */
 function WorkSettingsLink({ topic, children }: { topic: BotWorkTopic; children: React.ReactNode }) {
   const owner = useNativeChatVisualOwner()
-  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId', (id) => (owner ? null : id))
   const chatBot = useBotForChat(owner, activeWorktreeId)
   const bot = useContext(ActivityItemLinkBotContext) ?? chatBot
   if (!bot || bot.shareViewer) {
@@ -123,8 +123,11 @@ function WorkSettingsLink({ topic, children }: { topic: BotWorkTopic; children: 
   return (
     <WordsLink
       onOpen={() =>
-        // A browser's Settings has no Bots page, but the bot's own settings hold the same rows.
-        isPairedWebClientWindow() ? openBotSettings(bot) : openBotWorkSettings(bot.hostId, topic)
+        // The row that decides: the bot's own answer, else its computer's default. A browser's Settings
+        // has no Bots page, but the bot's own settings hold the same rows.
+        bot[topic] !== undefined || isPairedWebClientWindow()
+          ? openBotSettings(bot, topic)
+          : openBotWorkSettings(bot.hostId, topic)
       }
     >
       {children}

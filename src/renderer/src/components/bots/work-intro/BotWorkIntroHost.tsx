@@ -15,7 +15,7 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   BOT_WORK_TOPICS,
   mergeBotWorkIntros,
-  type BotWorkTopic
+  type BotWorkIntro
 } from '../../../../../shared/bots/settings/bot-work-intro'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -27,8 +27,8 @@ const BotWorkIntroCard = lazy(() =>
 )
 
 // A failed write leaves the card owed, so it is offered again at the next start.
-function saveTold(hostId: ExecutionHostId, told: readonly BotWorkTopic[]): void {
-  void callRuntimeRpc(botHostTarget(hostId), 'settings.update', { botWorkIntro: told }).catch(
+function saveIntro(hostId: ExecutionHostId, botWorkIntro: BotWorkIntro): void {
+  void callRuntimeRpc(botHostTarget(hostId), 'settings.update', { botWorkIntro }).catch(
     (error: unknown) => console.warn('Failed to save what was told of bot work settings:', error)
   )
 }
@@ -39,14 +39,17 @@ export function BotWorkIntroHost({ onboarded }: { onboarded: boolean }): React.J
   const [closed, setClosed] = useState(false)
   const stackOccupied = useNotificationCardStackOccupied()
   const blocked = useAppStoreFields(
-    [...SIDEBAR_SECTIONS_INTRO_BLOCKERS, 'settings'],
-    (state) => sidebarSectionsIntroBlocked(state) || sidebarSectionsIntroDue(state.settings)
+    [...SIDEBAR_SECTIONS_INTRO_BLOCKERS, 'settings', 'activeView'],
+    (state) =>
+      sidebarSectionsIntroBlocked(state) ||
+      sidebarSectionsIntroDue(state.settings) ||
+      state.activeView === 'settings'
   )
   const botsEnabled = useBotsEnabled()
-  // Said on one computer, a sentence isn't said again on the person's others.
+  // Said on one computer, it isn't said again on the person's others.
   useEffect(() => {
-    for (const [hostId, told] of mergeBotWorkIntros(intros).owed) {
-      saveTold(hostId, told)
+    for (const [hostId, intro] of mergeBotWorkIntros(intros).owed) {
+      saveIntro(hostId, intro)
     }
   }, [intros])
   const due = mergeBotWorkIntros(intros).card && botsEnabled && !isPairedWebClientWindow()
@@ -56,7 +59,7 @@ export function BotWorkIntroHost({ onboarded }: { onboarded: boolean }): React.J
   const close = (): void => {
     setClosed(true)
     for (const hostId of intros.keys()) {
-      saveTold(hostId, BOT_WORK_TOPICS)
+      saveIntro(hostId, [...BOT_WORK_TOPICS])
     }
   }
   return (

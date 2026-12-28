@@ -23,16 +23,13 @@ export async function withNeedsYouTip(
   const posted = result.eventId !== null && asked.wrote
   const advice = posted ? botItemAskAdvice(asked) : null
   const { questions } = botWorkChoiceTexts(runtime.bots.workChoices(writer.bot))
-  const intro = posted
-    ? await prepareBotWorkIntroTip(runtime, writer, 'questions').catch((error: unknown) => {
-        console.warn('[bots] the questions tip failed', error)
-        return null
-      })
-    : null
   const tip = questions.needsYouTip(advice?.tip ?? null)
-  if (intro?.take()) {
-    // Without codes: the CLI rewords a tip it has the code of, and would lose this one.
-    return { ...result, advice: { codes: [], tip: tip ? `${tip} ${intro.tip}` : intro.tip } }
+  const codes = advice?.codes ?? []
+  const asks = posted && !codes.some((code) => code === 'no_ask' || code === 'no_question')
+  const intro = asks ? await prepareBotWorkIntroTip(runtime, writer, 'questions') : null
+  return {
+    ...result,
+    ...(tip ? { advice: { codes, tip } } : {}),
+    ...(intro?.take() ? { intro: intro.tip } : {})
   }
-  return tip ? { ...result, advice: { codes: advice?.codes ?? [], tip } } : result
 }

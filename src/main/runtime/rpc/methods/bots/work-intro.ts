@@ -3,7 +3,12 @@
 import type { Bot } from '#shared/bot-types'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
-import type { BotWorkIntro, BotWorkTopic } from '#shared/bots/settings/bot-work-intro'
+import type { BotWorkChoiceDefaults } from '#shared/bots/settings/bot-work-choices'
+import {
+  BOT_WORK_TOPICS,
+  type BotWorkIntro,
+  type BotWorkTopic
+} from '#shared/bots/settings/bot-work-intro'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { readBotTurn } from '../orchestration/messaging/bot-turn-read'
 import type { BotItemWriter } from './items/items-caller'
@@ -11,35 +16,71 @@ import type { BotItemWriter } from './items/items-caller'
 const readIntro = (runtime: OrcaRuntimeService): BotWorkIntro | undefined =>
   runtime.requireStore().getSettings().botWorkIntro
 
-/** Decided once: the card for an owner whose bot already used a worker or an item. */
+/** The topics the owner already chose themselves; a teammate may have chosen for a shared bot. */
+const chosenTopics = (settings: BotWorkChoiceDefaults, bots: readonly Bot[]): BotWorkTopic[] =>
+  BOT_WORK_TOPICS.filter(
+    (topic) =>
+      settings[topic === 'codeWork' ? 'botCodeWork' : 'botQuestions'] !== undefined ||
+      bots.some((bot) => bot[topic] !== undefined && !bot.shares?.length)
+  )
+
+/** Decided once: the card for an owner whose bot already used a worker or an item. Who has chosen
+ *  needs no card, nor the sentence about it. */
 export async function decideBotWorkIntro(
   runtime: OrcaRuntimeService,
   bots: readonly Bot[]
 ): Promise<BotWorkIntro | undefined> {
   try {
-    const saved = readIntro(runtime)
-    if (saved) {
-      return saved
-    }
-    const started = await Promise.all(bots.map(({ id }) => runtime.botWork.hasStarted(id)))
-    const hasItem = bots.length > 0 ? await runtime.botItems.numbers.known() : () => false
-    if (!hasItem) {
+    const store = runtime.requireStore()
+    const chosen = chosenTopics(store.getSettings(), bots)
+    const used =
+      !readIntro(runtime) && chosen.length === 0 ? await usedBefore(runtime, bots) : false
+    if (used === null) {
       return undefined
     }
-    // Another call may have decided while this one read.
-    if (!readIntro(runtime)) {
-      const botWorkIntro = started.includes(true) || hasItem(1) ? 'card' : []
-      runtime.requireStore().updateSettings?.({ botWorkIntro }, { notifyListeners: true })
+    // Read after the wait, as another call may have decided meanwhile.
+    const saved = readIntro(runtime)
+    const told = saved === 'card' ? [] : (saved ?? [])
+    const next =
+      saved && chosen.every((topic) => told.includes(topic))
+        ? saved
+        : used
+          ? 'card'
+          : [...new Set([...told, ...chosen])]
+    if (next !== saved) {
+      store.updateSettings?.({ botWorkIntro: next }, { notifyListeners: true })
     }
-    return readIntro(runtime)
+    return next
   } catch (error) {
     console.warn('[bots] could not decide the work settings intro', error)
     return undefined
   }
 }
 
+/** Null when it can't be read now. */
+async function usedBefore(runtime: OrcaRuntimeService, bots: readonly Bot[]) {
+  if (bots.length === 0) {
+    return false
+  }
+  const hasItem = await runtime.botItems.numbers.known()
+  return (
+    hasItem &&
+    (hasItem(1) ||
+      (await Promise.all(bots.map(({ id }) => runtime.botWork.hasStarted(id)))).includes(true))
+  )
+}
+
+// The turn told last, as an answer holds at most one of the sentences.
+let toldTurn = ''
+
 /** The sentence `bot` owes about `topic`; `take` wins it for one answer. Null when nothing is owed. */
-export async function prepareBotWorkIntroTip(
+export const prepareBotWorkIntroTip = (...args: Parameters<typeof prepareTip>) =>
+  prepareTip(...args).catch((error: unknown) => {
+    console.warn('[bots] the work settings tip failed', error)
+    return null
+  })
+
+async function prepareTip(
   runtime: OrcaRuntimeService,
   writer: BotItemWriter,
   topic: BotWorkTopic
@@ -51,14 +92,16 @@ export async function prepareBotWorkIntroTip(
   const owed = (state: BotWorkIntro | undefined): state is BotWorkTopic[] =>
     Array.isArray(state) && !state.includes(topic)
   const intro = await decideBotWorkIntro(runtime, runtime.bots.list())
-  if (!owed(intro) || !(await answersOwnerInOrca(runtime, writer))) {
+  const turn = owed(intro) ? await ownersTurnInOrca(runtime, writer) : null
+  if (!turn) {
     return null
   }
   const take = () => {
     const now = readIntro(runtime)
-    if (!owed(now)) {
+    if (!owed(now) || toldTurn === turn) {
       return false
     }
+    toldTurn = turn
     runtime
       .requireStore()
       .updateSettings?.({ botWorkIntro: [...now, topic] }, { notifyListeners: true })
@@ -67,31 +110,31 @@ export async function prepareBotWorkIntroTip(
   return { tip, take }
 }
 
-/** Whether the owner asked the running turn in their own chat in Orca: only there does the
+/** The running turn, if the owner asked it in their own chat in Orca: only there does the
  *  sentence's link open. Each check names what is allowed, so a place Orca can't tell is not. */
-async function answersOwnerInOrca(
+async function ownersTurnInOrca(
   runtime: OrcaRuntimeService,
   { sessionId, actor }: BotItemWriter
-): Promise<boolean> {
+): Promise<string | null> {
   if ([sessionId, actor.chatId].some(isBotGroupMemberSession)) {
-    return false
+    return null
   }
   const { turn, triggeredBy } = await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)
   // No person's message opened the running turn: a chat app may never get its answer.
   if (turn.rootItemId === null || turn.readBack) {
-    return false
+    return null
   }
   if (turn.automationRun || triggeredBy || turn.requestIds.length > 0) {
-    return false
+    return null
   }
   if (turn.typedByAnother || turn.sentByAgentCli) {
-    return false
+    return null
   }
   const link = runtime.getExternalConversationSeam()?.linkForSession(sessionId)
-  return (
+  const own =
     turn.askers.length > 0 &&
     turn.askers.every((asker) => asker.kind === 'owner') &&
     // What the owner types into a thread's chat can post to that thread.
     (!link || link.bot?.kind === 'bot-chat')
-  )
+  return own ? `${sessionId}:${turn.rootItemId}` : null
 }

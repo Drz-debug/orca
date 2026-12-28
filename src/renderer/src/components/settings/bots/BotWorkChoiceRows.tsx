@@ -9,6 +9,7 @@ import {
 } from '@/components/bots/settings-view/BotSettingsRows'
 import { Switch } from '@/components/ui/switch'
 import { type Translate, useTranslate } from '@/i18n/use-translate'
+import { useLitBotWorkTopic } from '@/lib/bots/settings/bot-settings-place'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   BOT_WORK_CHOICE_NAMES,
@@ -91,6 +92,7 @@ export function BotWorkChoiceRows({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const controlsOff = useContext(SettingsControlsOffContext)
+  const lit = useLitBotWorkTopic(bot)
   const choices = listedBotWorkChoices(bot)
   if (!choices) {
     return null
@@ -104,6 +106,7 @@ export function BotWorkChoiceRows({
         return (
           <SettingsInsetRow
             key={key}
+            className={lit === key ? 'settings-target-highlight' : undefined}
             icon={<Icon />}
             title={title}
             wrapDetail

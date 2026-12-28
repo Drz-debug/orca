@@ -56,7 +56,7 @@ type QuestionsTexts = {
 }
 
 const introTip = (topic: BotWorkTopic, words: string): string =>
-  `Say this once in your answer to your owner, in their language and with its link as written: "${words} ${botWorkSettingsLink(topic)}."`
+  `Say this once in your answer to your owner, in their language, the link's label too, but its address as written: "${words} ${botWorkSettingsLink(topic)}."`
 
 /** The wait a bot makes on a pull request; signed off (2026-11-13), not placeholder copy. */
 const pullRequestPrompt = (own: {

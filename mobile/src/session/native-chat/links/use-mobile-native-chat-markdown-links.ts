@@ -322,7 +322,8 @@ export function useMobileNativeChatMarkdownLinks({
       fileLinks,
       githubRepo: linkedRepo,
       openItem,
-      openBotSettings: panel && (() => panel.open({ settings: null }))
+      openBotSettings:
+        panel && ((topic) => panel.open({ settings: { kind: 'work-choice', topic }, only: true }))
     }),
     [fileLinks, linkedRepo, openItem, panel]
   )

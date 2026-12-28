@@ -1,3 +1,4 @@
+import { CarriedBotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { NativeChatBotNeedsYouCards } from '@/components/native-chat/bot-items/NativeChatBotNeedsYouCard'
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
@@ -12,6 +13,7 @@ import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
 import { NOTIFICATION_CARD_STACK_BOTTOM } from '@/lib/notifications/notification-card-stack-height'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { mascotAvatar } from '../../../../../shared/bot-avatar'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { projectStructuredAgentStartItem } from '../../../../../shared/native-chat/transcript/messages/structured-agent-start-projection'
 import type { OrchestrationSessionWorker } from '../../../../../shared/orchestration-session-workers'
@@ -129,7 +131,11 @@ export function BotWorkIntroCard({
         <div className="overflow-hidden rounded-t-xl">
           <ChatPicture />
         </div>
-        <div className="px-[18px] pt-4 pb-4">
+        <div className="px-[18px] pt-3 pb-4">
+          <div className="mb-2.5 flex items-center gap-2.5 text-[13px] font-medium">
+            <CarriedBotAvatar name="" avatar={mascotAvatar('A1')} />
+            {t('bots.section.title', 'Bots')}
+          </div>
           <h2 id={HEADING_ID} className="text-[16px] leading-snug font-semibold tracking-[-0.02em]">
             {t('bots.workIntro.title', 'Worker agents and task tracking are now optional')}
           </h2>

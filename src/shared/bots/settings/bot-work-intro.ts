@@ -13,22 +13,26 @@ export const BotWorkIntroSchema = lazyZodSchema(() =>
 )
 export type BotWorkIntro = z.infer<typeof BotWorkIntroSchema>
 
-/** One person's computers together: whether the card is due, and what each has yet to hear was told. */
+/** One person's computers together: whether the card is due, and what each must take over. A topic told
+ *  on one is told on all; until a card is answered, all wait with their sentences. */
 export function mergeBotWorkIntros<K>(hosts: ReadonlyMap<K, BotWorkIntro>): {
   card: boolean
-  owed: Map<K, BotWorkTopic[]>
+  owed: Map<K, BotWorkIntro>
 } {
   const states = [...hosts.values()]
   const told = BOT_WORK_TOPICS.filter((topic) =>
     states.some((state) => state !== 'card' && state.includes(topic))
   )
-  const owed = new Map<K, BotWorkTopic[]>()
+  const card = told.length === 0 && states.includes('card')
+  const owed = new Map<K, BotWorkIntro>()
   for (const [host, state] of hosts) {
-    if (told.length > 0 && (state === 'card' || state.length < told.length)) {
-      owed.set(host, told)
+    if (
+      card ? state !== 'card' : state === 'card' || told.some((topic) => !state.includes(topic))
+    ) {
+      owed.set(host, card ? 'card' : told)
     }
   }
-  return { card: told.length === 0 && states.includes('card'), owed }
+  return { card, owed }
 }
 
 const LINKS: Readonly<Record<BotWorkTopic, string>> = {
@@ -43,6 +47,7 @@ export const botWorkSettingsLink = (topic: BotWorkTopic): string =>
 export const botWorkTopicOfLink = (target: string | null | undefined): BotWorkTopic | null =>
   BOT_WORK_TOPICS.find((topic) => LINKS[topic] === target) ?? null
 
-/** `text` for a place where these links can't open: their words alone. */
+/** `text` for a place where these links can't open: their words alone. Linear, as every message of a
+ *  chat app passes here: no word of a label may hold another bracket. */
 export const withoutBotWorkSettingsLinks = (text: string): string =>
-  text.replace(/\[([^\]]+)\]\(bot-settings:(?:code-work|questions)\)/g, '$1')
+  text.replace(/\[([^[\]]+)\]\(bot-settings:(?:code-work|questions)\)/g, '$1')
