@@ -1,31 +1,36 @@
 import fs from 'node:fs'
-import { availableParallelism, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
-import { Worker } from 'node:worker_threads'
+import { setImmediate } from 'node:timers/promises'
 
 const SNAPSHOT_VARIABLE = 'ORCA_RATCHET_TREE_SNAPSHOT'
 const SNAPSHOT_FILE = /\.(?:[cm]?[jt]sx?|json|css|ya?ml|md)$/
 const MAX_FILE_BYTES = 4 * 1024 * 1024
-const READ_BYTES = 8 * 1024 * 1024
+const BUFFER_BYTES = 2 * MAX_FILE_BYTES
 const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 }
 
-/** Reads on several threads: opening a file is mostly waiting. */
-async function readBatches(root, files) {
-  const nextFile = new Int32Array(new SharedArrayBuffer(4))
-  const readers = Array.from(
-    { length: Math.min(12, availableParallelism()) },
-    () =>
-      new Promise((resolve, reject) => {
-        const worker = new Worker(new URL('./tree-snapshot-reader.mjs', import.meta.url), {
-          workerData: { root, files, nextFile, maxFileBytes: MAX_FILE_BYTES }
-        })
-        worker.once('message', resolve)
-        worker.once('error', reject)
-        worker.once('exit', () => reject(new Error('A tree snapshot reader stopped early.')))
-      })
-  )
-  return (await Promise.all(readers)).flat().sort((left, right) => left.first - right.first)
+// Read one byte past the limit so an oversized file falls back to a direct read.
+function readInto(file, buffer, offset) {
+  let fd
+  try {
+    fd = fs.openSync(file, 'r')
+    let size = 0
+    while (size <= MAX_FILE_BYTES) {
+      const count = fs.readSync(fd, buffer, offset + size, MAX_FILE_BYTES + 1 - size)
+      if (count === 0) {
+        return size
+      }
+      size += count
+    }
+  } catch {
+    // Missing in the working tree.
+  } finally {
+    if (fd !== undefined) {
+      fs.closeSync(fd)
+    }
+  }
+  return null
 }
 
 /**
@@ -33,27 +38,39 @@ async function readBatches(root, files) {
  * tens of thousands. Returns the environment that makes `openTreeSnapshot` use it, and removes it when this process ends.
  */
 export async function createTreeSnapshot(root, files) {
-  const wanted = files.filter((file) => SNAPSHOT_FILE.test(file))
-  const batches = await readBatches(root, wanted)
-  const directory = fs.mkdtempSync(path.join(tmpdir(), 'orca-tree-snapshot-'))
+  // Linux /tmp is often RAM-backed. Keep the shared copy on the checkout's disk.
+  const base =
+    process.platform === 'linux' && tmpdir() === '/tmp' ? path.join(root, '.tmp') : tmpdir()
+  fs.mkdirSync(base, { recursive: true })
+  const directory = fs.mkdtempSync(path.join(base, 'orca-tree-snapshot-'))
   const remove = () => fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3 })
   process.once('exit', remove)
   for (const [signal, code] of Object.entries(SIGNAL_EXIT_CODES)) {
     process.once(signal, () => process.exit(code))
   }
   const entries = []
-  let offset = 0
+  let written = 0
   const contents = fs.openSync(path.join(directory, 'contents'), 'w', 0o600)
   try {
-    for (const { first, sizes, bytes } of batches) {
-      fs.writeFileSync(contents, bytes)
-      sizes.forEach((size, index) => {
-        if (size >= 0) {
-          entries.push([wanted[first + index], offset, size])
-          offset += size
-        }
-      })
+    const buffer = Buffer.allocUnsafe(BUFFER_BYTES)
+    let used = 0
+    for (const file of files) {
+      if (!SNAPSHOT_FILE.test(file)) {
+        continue
+      }
+      if (used + MAX_FILE_BYTES >= buffer.length) {
+        fs.writeFileSync(contents, buffer.subarray(0, used))
+        written += used
+        used = 0
+        await setImmediate()
+      }
+      const size = readInto(path.join(root, file), buffer, used)
+      if (size !== null) {
+        entries.push([file, written + used, size])
+        used += size
+      }
     }
+    fs.writeFileSync(contents, buffer.subarray(0, used))
   } finally {
     fs.closeSync(contents)
   }
@@ -83,21 +100,33 @@ export function openTreeSnapshot(root) {
   if (index.root !== fs.realpathSync(root)) {
     return null
   }
-  const locations = new Map(index.entries.map(([file, start, size]) => [file, { start, size }]))
+  const locations = new Map()
+  for (const entry of index.entries) {
+    locations.set(entry[0], entry)
+  }
   return {
     /** Each file's text in the order given, limited to files containing one of `needles` when passed. */
     read(files, needles) {
       const wanted = needles?.map((needle) => Buffer.from(needle))
       const matches = (bytes) => !wanted || wanted.some((needle) => bytes.includes(needle))
+      const buffer = Buffer.allocUnsafe(BUFFER_BYTES)
       const fd = fs.openSync(path.join(directory, 'contents'), 'r')
-      const window = { start: 0, bytes: Buffer.alloc(0) }
-      const load = ({ start, size }) => {
-        if (start < window.start || start + size > window.start + window.bytes.length) {
-          const bytes = Buffer.allocUnsafe(Math.max(size, READ_BYTES))
-          window.bytes = bytes.subarray(0, fs.readSync(fd, bytes, 0, bytes.length, start))
-          window.start = start
+      let windowStart = 0
+      let windowEnd = 0
+      const load = ([, start, size]) => {
+        if (start < windowStart || start + size > windowEnd) {
+          windowStart = start
+          windowEnd = start
+          while (windowEnd < start + size) {
+            const used = windowEnd - start
+            const n = fs.readSync(fd, buffer, used, buffer.length - used, windowEnd)
+            if (n === 0) {
+              throw new Error('Incomplete source snapshot')
+            }
+            windowEnd += n
+          }
         }
-        return window.bytes.subarray(start - window.start, start - window.start + size)
+        return buffer.subarray(start - windowStart, start - windowStart + size)
       }
       const sources = new Map()
       try {
