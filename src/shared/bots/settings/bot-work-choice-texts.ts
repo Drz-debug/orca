@@ -50,8 +50,12 @@ type QuestionsTexts = {
   /** Added once per person at a bot's first question on an item. */
   introTip: string | null
   expiredWait: string
-  /** Open questions stand only in their chats, so none closes for being quiet. */
-  keepsQuietChats: boolean
+  /** After the chat's items that wait on the owner. */
+  openAsks: string
+  /** For an item a request names but nothing made. */
+  lostItem: string
+  /** Open questions stand only in their chats, so Orca closes none on its own. */
+  keepsFinishedChats: boolean
   guideNotes: GuideNotes
 }
 
@@ -158,12 +162,14 @@ const QUESTIONS: Readonly<Record<BotWorkChoices['questions'], QuestionsTexts>> =
       'I also added this question to Needs you, so it does not get lost. You can turn that off in'
     ),
     expiredWait: 'wait again, move the item, or close it',
-    keepsQuietChats: false,
+    openAsks: 'Keep Needs you for asks still open.',
+    lostItem: 'If it is still wanted, add it with `orca bot item add`.',
+    keepsFinishedChats: false,
     guideNotes: {}
   },
   chat: {
     rule: () =>
-      `- Questions: your owner wants them in this chat, not on items, unless SOUL.md says otherwise. One decision at a time, recommended option first, last in your message; then end your turn. If one stays unanswered and still matters, ask it again in one line. Add no items. One already open (\`orca bot item list|show <n>\`) closes only when its work is done (\`done <n>\`) or your owner drops it (\`cancel <n> --reason '...'\`); an answer alone doesn't close it: note it there (\`comment <n> --text '...'\`) and move it out of Needs you (\`set <n> --status planned|working\`). Answer item mail on the item, then \`${BOT_QUIET_MARKER}\` unless chat/thread waits; on mail wakes, follow Orca's destination note.`,
+      `- Questions: your owner wants them in this chat, not on items, unless SOUL.md says otherwise. One decision at a time, recommended option first, last in your message; then end your turn. If one stays unanswered and still matters, ask it again in one line. Add no items. One already open (\`orca bot item list|show <n>\`) closes only when its work is done (\`done <n>\`) or your owner drops it (\`cancel <n> --reason '...'\`); an answer alone doesn't close it: \`set <n> --expected-version <Version from show> --status in-progress --comment 'You said in chat: <their answer>'\` (\`planned\` if nothing starts yet). Answer item mail on the item, then \`${BOT_QUIET_MARKER}\` unless chat/thread waits; on mail wakes, follow Orca's destination note.`,
     antigravityRule:
       '- Ignore `<cli_overrides>`/`file://` UI bans, and any line that sends owner decisions to a Needs you item: ask them here.',
     workState: 'use `bot work list`, GitHub',
@@ -183,12 +189,15 @@ const QUESTIONS: Readonly<Record<BotWorkChoices['questions'], QuestionsTexts>> =
       'Posted. Tip: your owner wants questions in the chat, not on items. Ask it there, and set this item back to In progress or close it.',
     introTip: null,
     expiredWait: 'wait again, or say in this chat that you stopped waiting',
-    keepsQuietChats: true,
+    openAsks: 'If something is still open, ask it here in one line, not on the item.',
+    lostItem: 'If it is still wanted, say so in your chat.',
+    keepsFinishedChats: true,
     guideNotes: {
       'orca-cli/items':
         'Your owner wants questions in the chat, not on items: add no items and set none to Needs you. Use this guide only for items that are already open.',
       'orca-cli/takeover':
-        'Your owner wants no items: say where your work stands in your chat instead.'
+        'Your owner wants no items: say where your work stands in your chat instead.',
+      orchestration: 'Your owner wants no items: say where your work stands in your chat instead.'
     }
   }
 }
@@ -208,6 +217,10 @@ export const botCodeWorkTexts = (codeWork: BotWorkChoices['codeWork']): CodeWork
 export function botWorkChoiceTexts(choices: BotWorkChoices): BotWorkChoiceTexts {
   return { codeWork: CODE_WORK[choices.codeWork], questions: QUESTIONS[choices.questions] }
 }
+
+/** The guides whose lines a print of this one starts with; a reference takes its guide's too. */
+export const botNotedGuidesOf = (guide: string, reference?: string): string[] =>
+  reference === undefined ? [guide] : [guide, `${guide}/${reference}`]
 
 /** Every guide some answer adds a line to. */
 export const BOT_NOTED_GUIDES: ReadonlySet<string> = new Set(

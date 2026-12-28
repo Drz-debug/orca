@@ -29,7 +29,8 @@ export async function withNeedsYouTip(
   const intro = asks ? await prepareBotWorkIntroTip(runtime, writer, 'questions') : null
   return {
     ...result,
-    ...(tip ? { advice: { codes, tip } } : {}),
+    // The CLI drops or swaps a tip by its code, so one that isn't the advice's own names none.
+    ...(tip ? { advice: { codes: tip === advice?.tip ? codes : [], tip } } : {}),
     ...(intro?.take() ? { intro: intro.tip } : {})
   }
 }
