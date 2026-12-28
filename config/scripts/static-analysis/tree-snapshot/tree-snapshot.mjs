@@ -38,16 +38,28 @@ function readInto(file, buffer, offset) {
  * tens of thousands. Returns the environment that makes `openTreeSnapshot` use it, and removes it when this process ends.
  */
 export async function createTreeSnapshot(root, files) {
-  // Linux /tmp is often RAM-backed. Keep the shared copy on the checkout's disk.
-  const base =
-    process.platform === 'linux' && tmpdir() === '/tmp' ? path.join(root, '.tmp') : tmpdir()
-  fs.mkdirSync(base, { recursive: true })
-  const directory = fs.mkdtempSync(path.join(base, 'orca-tree-snapshot-'))
+  const directory = fs.mkdtempSync(path.join(tmpdir(), 'orca-tree-snapshot-'))
   const remove = () => fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3 })
+  const onSignal = (signal) => process.exit(SIGNAL_EXIT_CODES[signal])
   process.once('exit', remove)
-  for (const [signal, code] of Object.entries(SIGNAL_EXIT_CODES)) {
-    process.once(signal, () => process.exit(code))
+  for (const signal of Object.keys(SIGNAL_EXIT_CODES)) {
+    process.once(signal, onSignal)
   }
+  try {
+    await writeTreeSnapshot(root, files, directory)
+    return { [SNAPSHOT_VARIABLE]: directory }
+  } catch (error) {
+    // Free space before the runner falls back to direct reads.
+    for (const signal of Object.keys(SIGNAL_EXIT_CODES)) {
+      process.off(signal, onSignal)
+    }
+    remove()
+    process.off('exit', remove)
+    throw error
+  }
+}
+
+async function writeTreeSnapshot(root, files, directory) {
   const entries = []
   let written = 0
   const contents = fs.openSync(path.join(directory, 'contents'), 'w', 0o600)
@@ -79,7 +91,6 @@ export async function createTreeSnapshot(root, files) {
     JSON.stringify({ root: fs.realpathSync(root), entries }),
     { mode: 0o600 }
   )
-  return { [SNAPSHOT_VARIABLE]: directory }
 }
 
 function readFileOrNull(file) {
