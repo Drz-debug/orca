@@ -10,19 +10,16 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { type Translate, useTranslate } from '@/i18n/use-translate'
 import { useLitBotWorkPlace } from '@/lib/bots/settings/bot-settings-place'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   BOT_WORK_CHOICE_NAMES,
   botWorkChoices,
   type BotWorkChoiceDefaults,
   type BotWorkChoices,
   type BotWorkChoicesEdit
-} from '../../../../../shared/bots/settings/bot-work-choices'
-import {
-  BOT_WORK_SWITCHES,
-  listedBotWorkChoices
-} from '../../../../../shared/bots/settings/bot-work-switches'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/bots/settings/bot-work-choices'
+import { BOT_WORK_SWITCHES, listedBotWorkChoices } from '#shared/bots/settings/bot-work-switches'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { botWorkChoicesRowId } from '@/lib/bots/settings/bot-work-choices-row-id'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 

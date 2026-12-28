@@ -4,8 +4,8 @@ import { openBotHome, readBots } from '@/lib/bot-catalog'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import { botConnectorRowKey, openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
 import { botWorkChoicesRowId } from '@/lib/bots/settings/bot-work-choices-row-id'
-import type { BotWorkTopic } from '../../../../../shared/bots/settings/bot-work-intro'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { BotWorkTopic } from '#shared/bots/settings/bot-work-intro'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   type BotSettingsHost,

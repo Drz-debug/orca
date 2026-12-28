@@ -1,5 +1,5 @@
-import type { BotWorkChoices } from '../../../../../shared/bots/settings/bot-work-choices'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 const WORK_CHOICES_PREFIX = 'bot-work-choices:'
 

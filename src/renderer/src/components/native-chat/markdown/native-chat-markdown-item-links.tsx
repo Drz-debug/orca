@@ -31,7 +31,7 @@ import {
   BOT_WORK_TOPICS,
   botWorkTopicOfLink,
   type BotWorkTopic
-} from '../../../../../shared/bots/settings/bot-work-intro'
+} from '#shared/bots/settings/bot-work-intro'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'

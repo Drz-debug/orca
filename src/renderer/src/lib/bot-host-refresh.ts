@@ -1,5 +1,5 @@
 // Reads each bot host's list: one read out per host, a few paired servers at once, never a disconnected one.
-import { BotWorkIntroSchema } from '../../../shared/bots/settings/bot-work-intro'
+import { BotWorkIntroSchema } from '#shared/bots/settings/bot-work-intro'
 import type { BotsListAnswer } from '../../../shared/rpc-contract/bots-rpc-results'
 import {
   LOCAL_EXECUTION_HOST_ID,

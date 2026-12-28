@@ -8,7 +8,7 @@ import {
 import { readKeptBotHostList } from './bot-host-kept-lists'
 import { reuseEqualJson } from '../../../shared/reuse-equal-json'
 import type { BotNeedsYouCounts } from '../../../shared/bots/core/bot-change-scope'
-import type { BotWorkIntro } from '../../../shared/bots/settings/bot-work-intro'
+import type { BotWorkIntro } from '#shared/bots/settings/bot-work-intro'
 import type { ConnectorCloudStatus } from '../../../shared/bots/connectors/connector-cloud-status'
 
 /** What a host's bots.list says of its link to Orca Cloud. */
