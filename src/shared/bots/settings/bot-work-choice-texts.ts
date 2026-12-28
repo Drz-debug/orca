@@ -45,8 +45,8 @@ type QuestionsTexts = {
   reaskSkipped: string
   agentStatus: string
   ownStatus: string
-  /** What a Needs you write prints; `advice` is the tip on its wording. */
-  needsYouTip: (advice: string | null) => string | null
+  /** What a Needs you write prints; null for the advice on its wording. */
+  needsYouTip: string | null
   /** Added once per person at a bot's first question on an item. */
   introTip: string | null
   expiredWait: string
@@ -128,8 +128,6 @@ const CODE_WORK: Readonly<Record<BotWorkChoices['codeWork'], CodeWorkTexts>> = {
     introTip: null,
     guideNotes: {
       'orca-cli/automations': `Your owner wants you to do code work yourself. For a pull request you opened, give \`watch-pr\` this prompt, not the one with a worker: ${OWN_PULL_REQUEST_PROMPT}`,
-      'orca-cli/takeover':
-        'Your owner wants you to do code work yourself: carry on in a workspace on this computer by full path, without starting a worker in it.',
       orchestration:
         'Your owner wants you to do code work yourself: start a worker only when they ask for one or the project is on another computer.'
     }
@@ -156,7 +154,7 @@ const QUESTIONS: Readonly<Record<BotWorkChoices['questions'], QuestionsTexts>> =
       "with one short --comment line saying what you took from the answers — don't re-ask answered ones",
     agentStatus: AGENT_STATUS_RULE,
     ownStatus: "Yours: orca bot item comment <n> --text '<where it stands>'",
-    needsYouTip: (advice) => advice,
+    needsYouTip: null,
     introTip: introTip(
       'questions',
       'I also added this question to Needs you, so it does not get lost. You can turn that off in'
@@ -185,7 +183,7 @@ const QUESTIONS: Readonly<Record<BotWorkChoices['questions'], QuestionsTexts>> =
       "say where your work stands in your own chat, not on an item, and read another agent's on its item (bot) or task (worker)."
     ),
     ownStatus: 'Yours: say it in your own chat',
-    needsYouTip: () =>
+    needsYouTip:
       'Posted. Tip: your owner wants questions in the chat, not on items. Ask it there, and set this item back to In progress or close it.',
     introTip: null,
     expiredWait: 'wait again, or say in this chat that you stopped waiting',
@@ -195,8 +193,6 @@ const QUESTIONS: Readonly<Record<BotWorkChoices['questions'], QuestionsTexts>> =
     guideNotes: {
       'orca-cli/items':
         'Your owner wants questions in the chat, not on items: add no items and set none to Needs you. Use this guide only for items that are already open.',
-      'orca-cli/takeover':
-        'Your owner wants no items: say where your work stands in your chat instead.',
       orchestration: 'Your owner wants no items: say where your work stands in your chat instead.'
     }
   }

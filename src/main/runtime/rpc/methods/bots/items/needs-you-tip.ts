@@ -21,16 +21,14 @@ export async function withNeedsYouTip(
     return result
   }
   const posted = result.eventId !== null && asked.wrote
-  const advice = posted ? botItemAskAdvice(asked) : null
-  const { questions } = botWorkChoiceTexts(runtime.bots.workChoices(writer.bot))
-  const tip = questions.needsYouTip(advice?.tip ?? null)
-  const codes = advice?.codes ?? []
-  const asks = posted && !codes.some((code) => code === 'no_ask' || code === 'no_question')
+  const wording = posted ? botItemAskAdvice(asked) : null
+  const { needsYouTip: tip } = botWorkChoiceTexts(runtime.bots.workChoices(writer.bot)).questions
+  const advice = posted && tip ? { codes: [], tip } : wording
+  const asks = posted && !wording?.codes.some((code) => code === 'no_ask' || code === 'no_question')
   const intro = asks ? await prepareBotWorkIntroTip(runtime, writer, 'questions') : null
   return {
     ...result,
-    // The CLI drops or swaps a tip by its code, so one that isn't the advice's own names none.
-    ...(tip ? { advice: { codes: tip === advice?.tip ? codes : [], tip } } : {}),
+    ...(advice ? { advice } : {}),
     ...(intro?.take() ? { intro: intro.tip } : {})
   }
 }
