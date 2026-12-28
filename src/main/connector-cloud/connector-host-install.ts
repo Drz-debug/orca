@@ -197,10 +197,6 @@ export function installConnectorHost({
         avatars.changed()
         runtime.notifyBotsChanged({ kinds: ['settings'] })
       }
-      // The bot list carries these.
-      if (updates.botCodeWork ?? updates.botQuestions ?? updates.botWorkIntro) {
-        runtime.notifyBotsChanged({ kinds: ['settings'] })
-      }
     })
   )
   // A team turning bots on or off, Orca Cloud answering again, or a sign-in: each is a real step for the
