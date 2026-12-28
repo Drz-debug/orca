@@ -1,6 +1,4 @@
 // `bots.items.*` writes: only from a bot's own chat on this host, authored by that bot.
-import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
-import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import {
   BotItemsAdd,
   BotItemsCancel,
@@ -10,10 +8,6 @@ import {
   BotItemsSet
 } from '../../../../../../shared/rpc-contract/bots-items-params'
 
-import {
-  botItemAskAdvice,
-  type BotItemAskAdvice
-} from '../../../../../../shared/bots/items/bot-item-ask-advice'
 import {
   dispatchStarterBotId,
   linksOutsideLinkedChains
@@ -49,6 +43,7 @@ import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import { closingChatActsFor } from './close-acts-for'
 import { checkBotItemCloseGuard } from './close-guard'
 import { shouldSuppressSlackOriginAsk } from '../../orchestration/messaging/bot-turn-origin'
+import { withNeedsYouTip } from './needs-you-tip'
 import { parseWritableItemLink, resolveItem, writeResult, writerOf } from './write-support'
 
 const ADD = defineMethod({
@@ -59,15 +54,6 @@ const ADD = defineMethod({
   params: BotItemsAdd,
   handler: addItem
 })
-
-function withNeedsYouTip<T extends object>(
-  result: T,
-  advice: BotItemAskAdvice | null,
-  choices: BotWorkChoices
-): T | (T & { advice: BotItemAskAdvice }) {
-  const tip = botWorkChoiceTexts(choices).questions.needsYouTip(advice?.tip ?? null)
-  return tip ? { ...result, advice: { codes: advice?.codes ?? [], tip } } : result
-}
 
 const SET = defineMethod({
   name: 'bots.items.set',
@@ -168,13 +154,10 @@ const SET = defineMethod({
         (error: unknown) => console.warn('[bots] could not close finished task chat', error)
       )
     }
-    // A tip back to the bot when its ask may be hard to read; the ask is already posted as written.
-    if (status !== 'needs_you' || result.advice) {
-      return result
-    }
     const wrote = outcome.asked || Boolean(comment?.trim()) || ask !== undefined
-    const advice = result.eventId !== null && wrote ? botItemAskAdvice({ comment, ask }) : null
-    return withNeedsYouTip(result, advice, context.runtime.bots.workChoices(writer.bot))
+    return status === 'needs_you'
+      ? withNeedsYouTip(context, writer, result, { comment, ask, wrote })
+      : result
   }
 })
 

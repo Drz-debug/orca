@@ -1,4 +1,5 @@
 import { botItemReferenceNumber } from '../../../../../src/shared/bots/items/bot-item-references'
+import { botWorkTopicOfLink } from '../../../../../src/shared/bots/settings/bot-work-intro'
 import { formatFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
 import { routeNativeChatHref } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
 import { parseTerminalFileUriDestination } from '../../../../../src/shared/terminal/links/terminal-file-uri-link'
@@ -7,6 +8,7 @@ export type MarkdownHrefRoute =
   | { kind: 'web'; url: string }
   | { kind: 'file'; pathText: string }
   | { kind: 'item'; number: number }
+  | { kind: 'bot-settings' }
   | { kind: 'none' }
 
 function preserveFileUriHref(href: string): string | null {
@@ -33,6 +35,9 @@ export function routeMarkdownHref(href: string, inChat = false): MarkdownHrefRou
   const number = botItemReferenceNumber(href)
   if (number !== null) {
     return { kind: 'item', number }
+  }
+  if (botWorkTopicOfLink(href)) {
+    return { kind: 'bot-settings' }
   }
   // Keep local file: URIs intact so splitFilePathLineSuffix distinguishes encoded colons from :line.
   const fileUri = preserveFileUriHref(href)

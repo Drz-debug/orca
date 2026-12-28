@@ -3,6 +3,9 @@ import { useAppStore } from '@/store'
 import { openBotHome, readBots } from '@/lib/bot-catalog'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import { botConnectorRowKey, openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
+import { botWorkChoicesRowId } from '@/lib/bots/settings/bot-work-choices-row-id'
+import type { BotWorkTopic } from '../../../../../shared/bots/settings/bot-work-intro'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   type BotSettingsHost,
@@ -40,6 +43,13 @@ export function openBotSettingsPage(botKey: string, place?: BotSettingsPlace): v
   const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
   setBotSettingsPlace('page', viewPlace(botKey, place))
   openSettingsTarget({ pane: 'bots', repoId: null, sectionId: botKey })
+  openSettingsPage()
+}
+
+/** Settings › Bots at the rows on how a computer's bots work: both, or the one `topic` names. */
+export function openBotWorkSettings(hostId: ExecutionHostId, topic?: BotWorkTopic): void {
+  const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
+  openSettingsTarget({ pane: 'bots', repoId: null, sectionId: botWorkChoicesRowId(hostId, topic) })
   openSettingsPage()
 }
 

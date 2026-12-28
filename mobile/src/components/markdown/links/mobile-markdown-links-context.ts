@@ -13,6 +13,8 @@ export type MobileMarkdownLinks = {
   githubRepo: GitHubRepoReference | 'qualified-only' | null
   /** Opens an agent's `item:<n>` link; null where no item can open, so the link stays words. */
   openItem: ((number: number) => void) | null
+  /** Opens the chat's bot's settings, for Orca's own link to them; absent likewise. */
+  openBotSettings?: (() => void) | null
 }
 
 export const MobileMarkdownLinksContext = createContext<MobileMarkdownLinks | null>(null)

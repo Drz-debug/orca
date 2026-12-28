@@ -197,8 +197,8 @@ export function installConnectorHost({
         avatars.changed()
         runtime.notifyBotsChanged({ kinds: ['settings'] })
       }
-      // Every listed bot carries the host's default.
-      if (updates.botCodeWork !== undefined || updates.botQuestions !== undefined) {
+      // The bot list carries these.
+      if (updates.botCodeWork ?? updates.botQuestions ?? updates.botWorkIntro) {
         runtime.notifyBotsChanged({ kinds: ['settings'] })
       }
     })

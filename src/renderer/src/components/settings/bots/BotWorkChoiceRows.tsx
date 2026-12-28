@@ -21,6 +21,8 @@ import {
   BOT_WORK_SWITCHES,
   listedBotWorkChoices
 } from '../../../../../shared/bots/settings/bot-work-switches'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { botWorkChoicesRowId } from '@/lib/bots/settings/bot-work-choices-row-id'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 
 const ICONS = { codeWork: Network, questions: MessageCircleQuestion }
@@ -48,9 +50,11 @@ export function botWorkChoiceCopy(
 
 /** The default for every bot on one computer. */
 export function BotWorkChoiceDefaultRows({
+  hostId,
   settings,
   onChange
 }: {
+  hostId: ExecutionHostId
   /** Null until that computer answers. */
   settings: BotWorkChoiceDefaults | null
   onChange: (updates: BotWorkChoiceDefaults) => void
@@ -58,12 +62,13 @@ export function BotWorkChoiceDefaultRows({
   const t = useTranslate()
   const choices = botWorkChoices(null, settings)
   return (
-    <>
+    <div id={botWorkChoicesRowId(hostId)} data-settings-target-rows="">
       {BOT_WORK_SWITCHES.map(({ key, isOn, editDefault }) => {
         const { title, description } = botWorkChoiceCopy(key, t)
         return (
           <SettingsSwitchRow
             key={key}
+            id={botWorkChoicesRowId(hostId, key)}
             label={title}
             description={description}
             checked={settings !== null && isOn(choices)}
@@ -72,7 +77,7 @@ export function BotWorkChoiceDefaultRows({
           />
         )
       })}
-    </>
+    </div>
   )
 }
 

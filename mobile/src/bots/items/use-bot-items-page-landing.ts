@@ -12,8 +12,8 @@ export type BotPanelOpen =
    *  `fromChat`: opened from the bot's own chat, so the item's Back returns there, not to the list. */
   | { item: string; only?: true; fromChat?: true }
   | { access: string; only?: true }
-  /** Settings, on one of its pages. `only`: opened from a chat, so Back on that page returns there. */
-  | { settings: BotSettingsTarget; only?: true }
+  /** Settings, on its list (null) or one of its pages. `only`: opened from a chat, so Back on that page returns there. */
+  | { settings: BotSettingsTarget | null; only?: true }
   | { automation: string }
 
 type LandingPage = 'access' | 'settings' | `item:${string}` | `automation:${string}`
@@ -58,7 +58,7 @@ export function useBotItemsPageLanding(
   if (open !== started) {
     setStarted(open)
     if ('settings' in open) {
-      startSettings(open.settings)
+      startSettings(open.settings ?? undefined)
     }
   }
   const { open: openPage, show: showPage, forget } = pager

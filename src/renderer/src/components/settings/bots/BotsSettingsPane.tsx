@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { ReactNode } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { botQueueFollowUps } from '../../../../../shared/bots/settings/bot-follow-up-behavior'
@@ -88,7 +89,11 @@ export function BotsSettingsPane({
           />
         ) : null}
         {enabled ? (
-          <BotWorkChoiceDefaultRows settings={settings} onChange={updateSettings} />
+          <BotWorkChoiceDefaultRows
+            hostId={LOCAL_EXECUTION_HOST_ID}
+            settings={settings}
+            onChange={updateSettings}
+          />
         ) : null}
         {enabled && sharingOffered ? (
           <SettingsSwitchRow

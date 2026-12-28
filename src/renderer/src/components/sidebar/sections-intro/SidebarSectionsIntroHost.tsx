@@ -6,6 +6,11 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  sidebarSectionsIntroBlocked,
+  SIDEBAR_SECTIONS_INTRO_BLOCKERS,
+  sidebarSectionsIntroDue
+} from './sidebar-sections-intro-due'
 import { openSidebarSectionsSettings, useSidebarSectionControls } from '../sidebar-section-controls'
 
 const SidebarSectionsIntroCard = lazy(() =>
@@ -56,21 +61,8 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
   const preview = sidebarPreviewActive(settings?.sidebarSectionsIntro)
   const [saving, setSaving] = useState(false)
   const blocked = useAppStoreFields(
-    [
-      'activeView',
-      'activeContextualTourId',
-      'activeModal',
-      'appRailIntroStage',
-      'worktreeCardsIntroChoice',
-      'worktreeCardsMinimalDisplayIntroOpen'
-    ],
-    (s) =>
-      s.activeView !== 'terminal' ||
-      s.activeContextualTourId !== null ||
-      s.activeModal !== 'none' ||
-      s.appRailIntroStage !== null ||
-      s.worktreeCardsIntroChoice !== null ||
-      s.worktreeCardsMinimalDisplayIntroOpen
+    [...SIDEBAR_SECTIONS_INTRO_BLOCKERS, 'activeView'],
+    (s) => s.activeView !== 'terminal' || sidebarSectionsIntroBlocked(s)
   )
   function save(patch: IntroPatch, done?: () => void): void {
     if (!saving) {
@@ -81,12 +73,7 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
   const controls = useSidebarSectionControls(settings, (patch) => {
     save({ ...patch, sidebarSectionsIntro: 'preview' })
   })
-  const offered =
-    settings?.sidebarSectionsIntro === 'ready' &&
-    settings.showProjectsSection === undefined &&
-    settings.showBotsSection === undefined &&
-    settings.showThreadsSection === undefined
-  if (blocked || (!preview && !offered)) {
+  if (blocked || !sidebarSectionsIntroDue(settings)) {
     return null
   }
 

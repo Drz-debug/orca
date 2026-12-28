@@ -85,13 +85,9 @@ export function withWorkerStartNext(
 }
 
 /** Adds the one-time tip to a ready start's receipt, if `claim` wins it. */
-export async function withCodeWorkTipNext(
-  receipt: unknown,
-  tip: string,
-  claim: () => Promise<boolean>
-): Promise<unknown> {
+export function withCodeWorkTipNext(receipt: unknown, tip: string, claim: () => boolean): unknown {
   const ready = ReadyWorkerStart.safeParse(receipt)
-  if (!ready.success || !(await claim())) {
+  if (!ready.success || !claim()) {
     return receipt
   }
   const { next } = ready.data
