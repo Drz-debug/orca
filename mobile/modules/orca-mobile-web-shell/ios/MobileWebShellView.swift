@@ -18,6 +18,7 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
   private var generationDirectory = ""
   private var sessionId = ""
   private var bridgeEnabled = false
+  private var keyboardOnPageFocus = false
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
@@ -62,6 +63,10 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
     backEdgePan.isEnabled = value
   }
 
+  func setKeyboardOnPageFocus(_ value: Bool) {
+    keyboardOnPageFocus = value
+  }
+
   func setChatDismissZone(_ value: [String: Double]?) {
     interactiveKeyboardDismiss.setDismissZone(value)
   }
@@ -102,6 +107,7 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
   func propsDidUpdate() {
     let document = self.document ?? hostDocument()
     self.document = document
+    setRaisesKeyboardOnPageFocus(keyboardOnPageFocus, in: document.webView)
     document.apply(
       generationDirectory: generationDirectory,
       sessionId: sessionId,
