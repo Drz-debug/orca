@@ -1,20 +1,19 @@
-import fs from 'node:fs'
+import path from 'node:path'
+import { parentPort, workerData } from 'node:worker_threads'
+import { MAX_FILE_BYTES, readSourceFile } from './tree-snapshot-source.mjs'
 
-// A tracked symlink can point to a pipe with no writer.
-const READ_FLAGS = fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0)
-
-export function readSourceFile(file, read) {
-  let fd
-  try {
-    fd = fs.openSync(file, READ_FLAGS)
-    const stat = fs.fstatSync(fd)
-    return stat.isFile() ? read(fd, stat.size) : null
-  } catch {
-    // Deleted in the working tree, or a link that leads nowhere.
-    return null
-  } finally {
-    if (fd !== undefined) {
-      fs.closeSync(fd)
+parentPort.on('message', ({ files, buffer }) => {
+  const bytes = Buffer.from(buffer)
+  const sizes = []
+  let used = 0
+  for (const file of files) {
+    // Leave space for one extra byte to detect a file that grew after stat.
+    if (used + MAX_FILE_BYTES >= bytes.length) {
+      break
     }
+    const source = readSourceFile(path.join(workerData.root, file), bytes, used)
+    sizes.push(source?.length ?? -1)
+    used += source?.length ?? 0
   }
-}
+  parentPort.postMessage({ sizes, used, buffer }, [buffer])
+})
